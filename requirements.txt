@@ -1,0 +1,10 @@
+pandas
+python-dotenv
+openai
+gradio
+google-api-python-client
+google-auth-httplib2
+google-auth-oauthlib
+google-genai>=1.41.0
+google-generativeai>=0.8.5
+pytest
