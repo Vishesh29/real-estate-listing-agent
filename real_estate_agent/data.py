@@ -1,4 +1,6 @@
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -34,6 +36,7 @@ def filter_listings(
     region: str | None,
     city: str | None,
     top_k: int = 10,
+    requirements: Mapping[str, Any] | None = None,
 ) -> pd.DataFrame:
     if top_k < 1:
         raise ValueError("top_k must be at least 1.")
@@ -46,7 +49,62 @@ def filter_listings(
     city_matches = listings["city"].str.contains(
         city.strip(), case=False, na=False, regex=False
     )
-    return listings.loc[region_matches & city_matches].head(top_k).copy()
+    matches = listings.loc[region_matches & city_matches].copy()
+    criteria = requirements or {}
+
+    for field in ("bedrooms", "bathrooms"):
+        value = criteria.get(field)
+        if value is not None:
+            if field not in matches.columns:
+                return matches.iloc[0:0].copy()
+            numeric_values = pd.to_numeric(matches[field], errors="coerce")
+            matches = matches.loc[numeric_values.eq(value)]
+
+    min_price = criteria.get("min_price")
+    max_price = criteria.get("max_price")
+    if min_price is not None or max_price is not None:
+        if "price" not in matches.columns:
+            return matches.iloc[0:0].copy()
+        prices = _numeric_values(matches["price"])
+        if min_price is not None:
+            matches = matches.loc[prices.ge(min_price)]
+            prices = prices.loc[matches.index]
+        if max_price is not None:
+            matches = matches.loc[prices.le(max_price)]
+
+    property_type = criteria.get("property_type")
+    if property_type:
+        if "type" not in matches.columns:
+            return matches.iloc[0:0].copy()
+        type_matches = matches["type"].astype(str).str.contains(
+            str(property_type).strip(), case=False, na=False, regex=False
+        )
+        matches = matches.loc[type_matches]
+
+    required_terms = criteria.get("required_terms", [])
+    if required_terms:
+        text_columns = [
+            column
+            for column in ("location", "type", "description")
+            if column in matches.columns
+        ]
+        if not text_columns:
+            return matches.iloc[0:0].copy()
+        property_text = matches[text_columns].fillna("").astype(str).agg(" ".join, axis=1)
+        for term in required_terms:
+            term_matches = property_text.str.contains(
+                str(term).strip(), case=False, na=False, regex=False
+            )
+            matches = matches.loc[term_matches]
+            property_text = property_text.loc[matches.index]
+
+    return matches.head(top_k).copy()
+
+
+def _numeric_values(values: pd.Series) -> pd.Series:
+    normalized = values.astype(str).str.replace(",", "", regex=False)
+    numeric_text = normalized.str.extract(r"(-?\d+(?:\.\d+)?)", expand=False)
+    return pd.to_numeric(numeric_text, errors="coerce")
 
 
 def get_regions(listings: pd.DataFrame) -> list[str]:

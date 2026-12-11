@@ -56,6 +56,66 @@ def test_filter_listings_is_case_insensitive_and_handles_empty_filters(
     assert filter_listings(listings, "Giza", "Unknown City").empty
 
 
+def test_filter_listings_applies_structured_buyer_requirements():
+    listings = pd.DataFrame(
+        [
+            {
+                "region": "Giza",
+                "city": "New Cairo",
+                "price": "1,500,000",
+                "bedrooms": 3,
+                "type": "Villa",
+                "description": "Private garden near school",
+            },
+            {
+                "region": "Giza",
+                "city": "New Cairo",
+                "price": "1,500,001",
+                "bedrooms": 3,
+                "type": "Villa",
+                "description": "Private garden near school",
+            },
+            {
+                "region": "Giza",
+                "city": "New Cairo",
+                "price": "1,200,000",
+                "bedrooms": 2,
+                "type": "Villa",
+                "description": "Private garden near school",
+            },
+        ]
+    )
+
+    matches = filter_listings(
+        listings,
+        "Giza",
+        "New Cairo",
+        requirements={
+            "bedrooms": 3,
+            "min_price": 1_000_000,
+            "max_price": 1_500_000,
+            "property_type": "villa",
+            "required_terms": ["private garden", "school"],
+        },
+    )
+
+    assert len(matches) == 1
+    assert matches.iloc[0]["price"] == "1,500,000"
+
+
+def test_filter_listings_returns_no_matches_when_required_column_is_missing():
+    listings = pd.DataFrame(
+        [{"region": "Giza", "city": "New Cairo", "price": 100}]
+    )
+
+    assert filter_listings(
+        listings,
+        "Giza",
+        "New Cairo",
+        requirements={"bedrooms": 3},
+    ).empty
+
+
 def test_dropdown_catalogs_are_unique_and_exclude_missing_locations(
     listings_csv,
 ):
